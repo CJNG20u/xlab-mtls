@@ -8,6 +8,8 @@ export const CrlPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [renewing, setRenewing] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     loadCrl();
@@ -29,6 +31,26 @@ export const CrlPanel: React.FC = () => {
     setRefreshing(true);
     await loadCrl();
     setRefreshing(false);
+  };
+
+  const handleRenew = async () => {
+    setRenewing(true);
+    setNotice(null);
+    try {
+      const { crl: renewed, caddySync } = await api.renewCrl();
+      setCrl(renewed);
+      if (!caddySync) {
+        setNotice({ ok: true, text: 'CRL renewed. No Caddy server is configured, so copy crl.pem to it yourself.' });
+      } else if (caddySync.success) {
+        setNotice({ ok: true, text: 'CRL renewed and synced to Caddy.' });
+      } else {
+        setNotice({ ok: false, text: `CRL renewed, but the sync to Caddy failed: ${caddySync.message}` });
+      }
+    } catch (e: any) {
+      setNotice({ ok: false, text: `Renewal failed: ${e.message}` });
+    } finally {
+      setRenewing(false);
+    }
   };
 
   const copyPem = async () => {
@@ -84,6 +106,15 @@ export const CrlPanel: React.FC = () => {
               <span>Refresh</span>
             </button>
 
+            <button
+              onClick={handleRenew}
+              disabled={renewing || !crl?.rawPem}
+              className="px-3.5 py-2 text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 rounded-lg transition-colors flex items-center gap-1.5 border border-slate-700/60"
+            >
+              {renewing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+              <span>{renewing ? 'Renewing...' : 'Renew CRL'}</span>
+            </button>
+
             <a
               href={api.getCrlDownloadUrl()}
               download="crl.pem"
@@ -94,6 +125,12 @@ export const CrlPanel: React.FC = () => {
             </a>
           </div>
         </div>
+
+        {notice && (
+          <p role="status" className={`mt-4 text-xs ${notice.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {notice.text}
+          </p>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-6 border-t border-slate-800 text-xs">
@@ -112,9 +149,9 @@ export const CrlPanel: React.FC = () => {
           </div>
 
           <div className="bg-slate-950 p-4 rounded-lg border border-slate-800/80">
-            <span className="text-slate-400 block mb-1">Next Scheduled Expiry</span>
+            <span className="text-slate-400 block mb-1">Expires</span>
             <span className="text-slate-200 font-mono tabular-nums">
-              {crl?.nextUpdate ? new Date(crl.nextUpdate).toLocaleDateString() : 'N/A'}
+              {crl?.nextUpdate ? new Date(crl.nextUpdate).toLocaleString() : 'N/A'}
             </span>
           </div>
         </div>

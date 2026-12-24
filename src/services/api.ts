@@ -151,6 +151,10 @@ export const api = {
     return request<CrlDetails>('/api/crl');
   },
 
+  async renewCrl(): Promise<{ crl: CrlDetails; caddySync: SyncResult | null }> {
+    return request<{ crl: CrlDetails; caddySync: SyncResult | null }>('/api/crl/renew', { method: 'POST' });
+  },
+
   getCrlDownloadUrl(): string {
     return '/api/crl/download';
   },

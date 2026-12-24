@@ -85,6 +85,8 @@ const CRL_DIR = path.join(STORAGE_ROOT, 'crl');
 const CONFIG_FILE = path.join(STORAGE_ROOT, 'config.json');
 
 export class PkiEngine {
+  private crlQueue: Promise<unknown> = Promise.resolve();
+
   constructor() {
     this.ensureDirectories();
   }
@@ -736,27 +738,8 @@ emailAddress = optional
 
     if (cert) {
       try {
-        const indexFile = path.join(CRL_DIR, 'index.txt');
-        if (fs.existsSync(indexFile)) {
-          const lines = fs.readFileSync(indexFile, 'utf8').split('\n');
-          const updated = lines.filter((line) => {
-            const parts = line.split('\t');
-            if (parts.length >= 4 && parts[3].toLowerCase() === cert.serialNumber.toLowerCase()) {
-              return false;
-            }
-            return true;
-          });
-          fs.writeFileSync(indexFile, updated.join('\n'), 'utf8');
-        }
-
-        const newcertsDir = path.join(CRL_DIR, 'newcerts');
-        const archivePath = path.join(newcertsDir, `${cert.serialNumber.toUpperCase()}.pem`);
-        if (fs.existsSync(archivePath)) {
-          try {
-            fs.rmSync(archivePath, { force: true });
-          } catch {}
-        }
-
+        // Keep the certificate's index.txt entry and its archived public certificate. Copies of the
+        // .p12 may still exist, so a revoked serial must stay on the CRL after it is deleted here.
         if (cert.status === 'revoked') {
           await this.generateCrl();
         }
@@ -768,7 +751,14 @@ emailAddress = optional
     return true;
   }
 
-  public async generateCrl(): Promise<string> {
+  /** Runs one generation at a time, so a scheduled renewal can't collide with a revocation. */
+  public generateCrl(): Promise<string> {
+    const run = this.crlQueue.then(() => this.writeCrl());
+    this.crlQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async writeCrl(): Promise<string> {
     if (!this.isCaActive()) {
       throw new Error('Root CA must be active to generate CRL.');
     }
@@ -776,32 +766,29 @@ emailAddress = optional
     this.ensureOpenSslCnf();
     const cnfPath = path.join(CRL_DIR, 'openssl.cnf');
     const crlPath = path.join(CRL_DIR, 'crl.pem');
+    const tmpPath = `${crlPath}.tmp`;
     const crlDays = String(appConfig.crl.validityDays);
 
-    try {
-      await execFileAsync('openssl', ['ca', '-config', cnfPath, '-gencrl', '-out', crlPath]);
-    } catch (err: any) {
-      console.warn('OpenSSL ca gencrl failed, attempting direct crl generation:', err?.message);
-      await execFileAsync('openssl', ['ca', '-config', cnfPath, '-gencrl', '-out', crlPath, '-crldays', crlDays]);
+    // Write to a temporary file first so a failed run never damages the current CRL
+    await execFileAsync('openssl', ['ca', '-config', cnfPath, '-gencrl', '-out', tmpPath, '-crldays', crlDays]);
+    const crlPem = fs.readFileSync(tmpPath, 'utf8');
+    if (!crlPem.includes('BEGIN X509 CRL')) {
+      throw new Error('Failed to generate crl.pem');
     }
+    fs.renameSync(tmpPath, crlPath);
 
-    if (fs.existsSync(crlPath)) {
-      const crlPem = fs.readFileSync(crlPath, 'utf8');
-
-      if (appConfig.crl.outputPath) {
-        try {
-          this.exportFileToPath(appConfig.crl.outputPath, crlPem, 0o644);
-        } catch (err: any) {
-          console.warn(`Warning: Failed to export CRL to CRL_OUTPUT_PATH (${appConfig.crl.outputPath}): ${err.message}`);
-        }
+    if (appConfig.crl.outputPath) {
+      try {
+        this.exportFileToPath(appConfig.crl.outputPath, crlPem, 0o644);
+      } catch (err: any) {
+        console.warn(`Warning: Failed to export CRL to CRL_OUTPUT_PATH (${appConfig.crl.outputPath}): ${err.message}`);
       }
-
-      return crlPem;
     }
-    throw new Error('Failed to generate crl.pem');
+
+    return crlPem;
   }
 
-  public getCrlDetails(): CrlDetails {
+  public async getCrlDetails(): Promise<CrlDetails> {
     const crlPath = path.join(CRL_DIR, 'crl.pem');
     if (!fs.existsSync(crlPath)) {
       return {
@@ -820,12 +807,18 @@ emailAddress = optional
       revokedCount = lines.filter((l) => l.startsWith('R\t')).length;
     }
 
-    const now = new Date();
-    const next = new Date(now.getTime() + appConfig.crl.validityDays * 24 * 60 * 60 * 1000);
+    // Read the real dates from the signed CRL itself
+    const { stdout } = await execFileAsync('openssl', ['crl', '-in', crlPath, '-noout', '-lastupdate', '-nextupdate']);
+    const readDate = (field: string): string => {
+      const value = new RegExp(`^${field}=(.+)$`, 'm').exec(stdout)?.[1];
+      const date = new Date(value ?? '');
+      if (Number.isNaN(date.getTime())) throw new Error(`Could not read ${field} from crl.pem`);
+      return date.toISOString();
+    };
 
     return {
-      lastUpdated: fs.statSync(crlPath).mtime.toISOString(),
-      nextUpdate: next.toISOString(),
+      lastUpdated: readDate('lastUpdate'),
+      nextUpdate: readDate('nextUpdate'),
       revokedCount,
       rawPem,
     };
