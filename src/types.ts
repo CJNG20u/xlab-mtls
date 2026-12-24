@@ -38,10 +38,20 @@ export interface StoredClientCert {
   notes?: string;
 }
 
+export interface RevokedEntry {
+  serialNumber: string;
+  name: string;
+  revokedAt: string;
+  reason: string;
+  /** True when the certificate was deleted from the app. It stays on the CRL. */
+  deleted: boolean;
+}
+
 export interface CrlDetails {
   lastUpdated: string;
   nextUpdate: string;
   revokedCount: number;
+  revoked: RevokedEntry[];
   rawPem: string;
 }
 

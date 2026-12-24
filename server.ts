@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { appConfig, getPublicSystemConfig, validateStartupEnvironment } from './server/config.ts';
 import { pkiEngine } from './server/pki-engine.ts';
 import { caddySshService } from './server/caddy-ssh.ts';
+import { renewCrl, startCrlRenewal } from './server/crl-renewal.ts';
 import {
   authGate,
   isAuthDisabled,
@@ -254,12 +255,21 @@ async function startServer() {
   });
 
   // ---------------- CRL ROUTES ----------------
-  app.get('/api/crl', (_req, res) => {
+  app.get('/api/crl', async (_req, res) => {
     try {
-      const crl = pkiEngine.getCrlDetails();
+      const crl = await pkiEngine.getCrlDetails();
       res.json(crl);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/crl/renew', async (_req, res) => {
+    try {
+      res.json(await renewCrl());
+    } catch (err: any) {
+      console.error('Error renewing CRL:', err);
+      res.status(500).json({ error: err.message || 'Failed to renew CRL.' });
     }
   });
 
@@ -424,6 +434,7 @@ async function startServer() {
 
   app.listen(PORT, HOST, () => {
     console.log(`Pro mTLS Manager server listening on http://${HOST}:${PORT}`);
+    startCrlRenewal();
   });
 }
 

@@ -29,6 +29,7 @@ export interface AppConfig {
   };
   crl: {
     validityDays: number;
+    renewBeforeDays: number;
     outputPath: string | null;
     caCertOutputPath: string | null;
   };
@@ -65,7 +66,8 @@ function resolveOptionalPath(value: string | undefined): string | null {
 const rawDataDir = process.env.DATA_DIR?.trim() || './pki_storage';
 const parsedPort = Number.parseInt(process.env.PORT?.trim() || '3000', 10);
 const parsedCaValidityDays = Number.parseInt(process.env.CA_VALIDITY_DAYS?.trim() || '3650', 10);
-const parsedCrlValidityDays = Number.parseInt(process.env.CRL_VALIDITY_DAYS?.trim() || '30', 10);
+const parsedCrlValidityDays = Number.parseInt(process.env.CRL_VALIDITY_DAYS?.trim() || '90', 10);
+const parsedCrlRenewDays = Number.parseInt(process.env.CRL_RENEW_BEFORE_DAYS?.trim() || '7', 10);
 const parsedKeySize = Number.parseInt(process.env.CA_KEY_SIZE?.trim() || '2048', 10);
 
 export const appConfig: AppConfig = {
@@ -85,7 +87,8 @@ export const appConfig: AppConfig = {
     keySize: parsedKeySize === 4096 ? 4096 : 2048,
   },
   crl: {
-    validityDays: Number.isNaN(parsedCrlValidityDays) ? 30 : parsedCrlValidityDays,
+    validityDays: Number.isNaN(parsedCrlValidityDays) ? 90 : parsedCrlValidityDays,
+    renewBeforeDays: parsedCrlRenewDays > 0 ? parsedCrlRenewDays : 7,
     outputPath: resolveOptionalPath(process.env.CRL_OUTPUT_PATH),
     caCertOutputPath: resolveOptionalPath(process.env.CA_CERT_OUTPUT_PATH),
   },

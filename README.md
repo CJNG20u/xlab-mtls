@@ -28,7 +28,7 @@ Self-hosted private CA & mTLS client-certificate manager for Caddy, now with sec
 - **Private root CA**: create an RSA 2048/4096 root CA with your own name, organization and validity.
 - **Client certificates**: issue per-device certs and download them as `.p12` (password-protected or passwordless), `.crt` or `.key`.
 - **Per-hostname access**: limit each cert to specific hostnames (for example `photos.example.com` or `*.example.com`). Caddy enforces this with a matcher.
-- **Revocation and CRL**: revoke a cert with a reason, and the CRL (`crl.pem`) is regenerated straight away.
+- **Revocation and CRL**: revoke a cert with a reason, and the CRL (`crl.pem`) is regenerated straight away. It also renews itself before it expires, and deleted certificates stay revoked.
 - **Caddy sync over SSH**: upload `ca.crt` and `crl.pem` to your Caddy server and reload it, by hand or automatically on every revoke. Password or key auth, with encrypted key passphrase support.
 - **Expiry tracking**: see active, expiring-soon, expired and revoked certs at a glance.
 - **Device setup guides**: install steps for Android, iOS, Windows, macOS and Linux.
@@ -118,7 +118,8 @@ Everything works out of the box. To change defaults, copy `.env.example` to `.en
 | `CA_AUTO_INIT` | `false` | Create the root CA automatically on first start |
 | `CA_COMMON_NAME`, `CA_ORGANIZATION`, `CA_ORGANIZATIONAL_UNIT`, `CA_COUNTRY`, `CA_VALIDITY_DAYS`, `CA_KEY_SIZE` | see `.env.example` | Root CA details for auto-init; also pre-filled in the Initialize CA form |
 | `DEFAULT_ALLOWED_HOSTS` | *(empty)* | Comma-separated hostnames pre-filled when issuing certs, e.g. `*.example.com` |
-| `CRL_VALIDITY_DAYS` | `30` | How long each generated CRL is valid |
+| `CRL_VALIDITY_DAYS` | `90` | How long each generated CRL is valid |
+| `CRL_RENEW_BEFORE_DAYS` | `7` | Renew the CRL automatically this many days before it expires. It is uploaded to Caddy if auto-sync is on |
 | `CRL_OUTPUT_PATH`, `CA_CERT_OUTPUT_PATH` | *(off)* | Also write `crl.pem` / `ca.crt` to these paths, for Caddy on the **same machine** |
 | `CADDY_AUTO_RELOAD_LOCAL` | `false` | Run `CADDY_RELOAD_CMD` locally after every revoke/delete (needs `CRL_OUTPUT_PATH`) |
 | `CADDY_REMOTE_CERTS_DIR` | `/etc/caddy/certs` | Default certs folder in the Server Sync panel |
