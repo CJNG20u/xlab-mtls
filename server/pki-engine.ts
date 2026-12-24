@@ -71,10 +71,20 @@ export interface StoredClientCert {
   notes?: string;
 }
 
+export interface RevokedEntry {
+  serialNumber: string;
+  name: string;
+  revokedAt: string;
+  reason: string;
+  /** True when the certificate was deleted from the app. It stays on the CRL. */
+  deleted: boolean;
+}
+
 export interface CrlDetails {
   lastUpdated: string;
   nextUpdate: string;
   revokedCount: number;
+  revoked: RevokedEntry[];
   rawPem: string;
 }
 
@@ -795,17 +805,13 @@ emailAddress = optional
         lastUpdated: '',
         nextUpdate: '',
         revokedCount: 0,
+        revoked: [],
         rawPem: '',
       };
     }
 
     const rawPem = fs.readFileSync(crlPath, 'utf8');
-    let revokedCount = 0;
-    const indexFile = path.join(CRL_DIR, 'index.txt');
-    if (fs.existsSync(indexFile)) {
-      const lines = fs.readFileSync(indexFile, 'utf8').split('\n');
-      revokedCount = lines.filter((l) => l.startsWith('R\t')).length;
-    }
+    const revoked = this.getRevokedEntries();
 
     // Read the real dates from the signed CRL itself
     const { stdout } = await execFileAsync('openssl', ['crl', '-in', crlPath, '-noout', '-lastupdate', '-nextupdate']);
@@ -819,9 +825,35 @@ emailAddress = optional
     return {
       lastUpdated: readDate('lastUpdate'),
       nextUpdate: readDate('nextUpdate'),
-      revokedCount,
+      revokedCount: revoked.length,
+      revoked,
       rawPem,
     };
+  }
+
+  /** Every revoked certificate in the OpenSSL index, including ones deleted from the app. */
+  private getRevokedEntries(): RevokedEntry[] {
+    const indexFile = path.join(CRL_DIR, 'index.txt');
+    if (!fs.existsSync(indexFile)) return [];
+    const stored = new Set(this.getAllCertificates().map((c) => c.serialNumber.toLowerCase()));
+
+    return fs
+      .readFileSync(indexFile, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('R\t'))
+      .map((line) => {
+        const [, , revocation = '', serial = '', , subject = ''] = line.split('\t');
+        const [date, reason = 'unspecified'] = revocation.split(',');
+        const d = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(date);
+        return {
+          serialNumber: serial,
+          name: /^\/CN=(.*?)\/O=/.exec(subject)?.[1] || 'Unknown',
+          revokedAt: d ? `20${d[1]}-${d[2]}-${d[3]}T${d[4]}:${d[5]}:${d[6]}Z` : '',
+          reason,
+          deleted: !stored.has(serial.toLowerCase()),
+        };
+      })
+      .reverse();
   }
 
   public getCrlPem(): string {

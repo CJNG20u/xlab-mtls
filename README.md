@@ -118,7 +118,7 @@ Everything works out of the box. To change defaults, copy `.env.example` to `.en
 | `CA_AUTO_INIT` | `false` | Create the root CA automatically on first start |
 | `CA_COMMON_NAME`, `CA_ORGANIZATION`, `CA_ORGANIZATIONAL_UNIT`, `CA_COUNTRY`, `CA_VALIDITY_DAYS`, `CA_KEY_SIZE` | see `.env.example` | Root CA details for auto-init; also pre-filled in the Initialize CA form |
 | `DEFAULT_ALLOWED_HOSTS` | *(empty)* | Comma-separated hostnames pre-filled when issuing certs, e.g. `*.example.com` |
-| `CRL_VALIDITY_DAYS` | `30` | How long each generated CRL is valid |
+| `CRL_VALIDITY_DAYS` | `90` | How long each generated CRL is valid |
 | `CRL_RENEW_BEFORE_DAYS` | `7` | Renew the CRL automatically this many days before it expires. It is uploaded to Caddy if auto-sync is on |
 | `CRL_OUTPUT_PATH`, `CA_CERT_OUTPUT_PATH` | *(off)* | Also write `crl.pem` / `ca.crt` to these paths, for Caddy on the **same machine** |
 | `CADDY_AUTO_RELOAD_LOCAL` | `false` | Run `CADDY_RELOAD_CMD` locally after every revoke/delete (needs `CRL_OUTPUT_PATH`) |

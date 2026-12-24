@@ -157,6 +157,27 @@ export const CrlPanel: React.FC = () => {
         </div>
       </div>
 
+      {/* Revoked certificates, including deleted ones */}
+      {crl && crl.revoked.length > 0 && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
+          <h3 className="text-sm font-semibold text-white">Revoked Certificates</h3>
+          <p className="text-xs text-slate-400 mt-1">Deleting a revoked certificate removes its files, but it stays blocked here.</p>
+          <ul className="mt-4 divide-y divide-slate-800 text-xs">
+            {crl.revoked.map((entry) => (
+              <li key={entry.serialNumber} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-200">
+                  {entry.name} <span className="font-mono text-slate-500">{entry.serialNumber}</span>
+                  {entry.deleted && <span className="ml-2 text-amber-400">Deleted, still blocked</span>}
+                </span>
+                <span className="text-slate-400">
+                  {entry.revokedAt ? new Date(entry.revokedAt).toLocaleDateString() : 'N/A'} · {entry.reason}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Raw CRL PEM display */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
         <div className="flex items-center justify-between mb-3">
